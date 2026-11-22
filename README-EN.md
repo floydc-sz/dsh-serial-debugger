@@ -2,6 +2,8 @@
 
 [中文](README.md) ｜ **English**
 
+[![npm version](https://img.shields.io/npm/v/dsh-serial-debugger.svg)](https://www.npmjs.com/package/dsh-serial-debugger) [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![DSH](https://img.shields.io/badge/DSH-0.2.0--rc.1+-blue.svg)
+
 A serial-port debugger plugin for DeepSeek Harness. It puts a complete serial monitor/debug panel inside the DeepSeek Harness interface: **port parameter setup**, **live receive display**, and **data sending**.
 
 - npm package: `dsh-serial-debugger`

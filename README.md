@@ -2,6 +2,8 @@
 
 **中文** ｜ [English](README-EN.md)
 
+[![npm 版本](https://img.shields.io/npm/v/dsh-serial-debugger.svg)](https://www.npmjs.com/package/dsh-serial-debugger) [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![DSH](https://img.shields.io/badge/DSH-0.2.0--rc.1+-blue.svg)
+
 DeepSeek Harness 串口调试插件，在 DeepSeek Harness 界面内提供一个完整的串口监视/调试面板：**串口参数设置**、**实时接收并显示数据**、**发送数据**。
 
 - npm 包：`dsh-serial-debugger`
