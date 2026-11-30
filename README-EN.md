@@ -32,6 +32,7 @@ The plugin lives in the **right sidebar of the DeepSeek Harness main window**, a
 | Send area · input | `Ctrl+Enter` sends, and **「发送/Send」** / **「清除发送/Clear send」** sit on the right. |
 | Send area · switches | **Above** the input: **「16进制发送/Hex send」** (accepts `AA 55 01` and `0xAA,0x55`), **「发送新行/Append newline」**, **「定时发送/Timed send」** and its **「周期/Period」** in milliseconds. |
 | Send area · files | **「打开文件/Open file」**, **「发送文件/Send file」** and **「停止发送/Stop sending」**, with the transfer progress bar and percentage on the right. |
+| Flashing | The bottom band: writes over **SWD** through [probe-rs](https://probe.rs) to **J-Link / DAPLink**. Pick a probe, name the chip (the dropdown searches), choose an `.elf`/`.hex` file, optionally **「校验/Verify」**; it shows a progress bar and the tool's own output. |
 | Help | Opens the feature help; close it with 「关闭/Close」. |
 | Language | The **「语言/Language」** dropdown picks this plugin's Chinese or English interface; with no choice made it follows DeepSeek Harness's own language. |
 
