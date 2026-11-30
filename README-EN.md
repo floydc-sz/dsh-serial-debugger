@@ -76,9 +76,16 @@ After installing, restart DeepSeek Harness or let Hot Module Replacement apply, 
 
   Without that, opening the port reports a clear message.
 
+- **Access control on the local route.** The panel's HTTP route accepts only the DSH desktop shell (`dsh-app://app`) or a same-origin caller; anything else gets a 403, and the response no longer carries a wildcard `Access-Control-Allow-Origin`. Add other origins with the `DSH_SERIAL_ALLOWED_ORIGINS` environment variable (comma separated).
+
 - **DSH `>= 0.2.0-rc.1`** (see `dsh.engines.dsh` in `package.json`).
 
 ## Release Notes
+
+### 1.1.6 · 2026-11-30
+
+- Security fix: the panel's HTTP route had no origin check and answered with a wildcard `Access-Control-Allow-Origin`, so any page could open or close the port or write to it. It now accepts only the desktop shell and same-origin callers, refuses everything else with 403, and echoes the accepted origin instead of `*`
+- Added `DSH_SERIAL_ALLOWED_ORIGINS` for carriers that are neither of those
 
 ### 1.1.5 · 2026-11-13
 

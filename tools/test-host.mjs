@@ -96,6 +96,28 @@ check('unknown action reports 404', r.status === 404 && r.json.ok === false, JSO
 r = await call('/state', { method: 'PUT' })
 check('GET-only endpoints reject other verbs', r.status === 200 && r.json.ok === true, 'state accepts any verb as a read')
 
+// ── origin gate ───────────────────────────────────────────────────────────────
+// The route drives hardware, so a page the reader happens to have open must not be
+// able to reach it. DSH leaves this check to the plugin.
+r = await call('/state?since=-1', { headers: { origin: 'https://evil.example' } })
+check('an unknown origin is refused', r.status === 403 && r.json.ok === false, `${r.status} ${r.json.error ?? ''}`)
+
+r = await call('/state?since=-1', { headers: { origin: 'dsh-app://app' } })
+check('the app origin is allowed', r.status === 200 && r.json.ok === true, String(r.status))
+
+const evilResponse = await fetch(`${base}/state?since=-1`, { headers: { origin: 'https://evil.example' } })
+check('a refused origin gets no CORS grant', evilResponse.headers.get('access-control-allow-origin') === null, String(evilResponse.headers.get('access-control-allow-origin')))
+
+const appResponse = await fetch(`${base}/state?since=-1`, { headers: { origin: 'dsh-app://app' } })
+check('CORS echoes the accepted origin', appResponse.headers.get('access-control-allow-origin') === 'dsh-app://app', String(appResponse.headers.get('access-control-allow-origin')))
+check('CORS is never a wildcard', (appResponse.headers.get('vary') ?? '').toLowerCase().includes('origin'), String(appResponse.headers.get('vary')))
+
+r = await call('/state?since=-1', { method: 'OPTIONS', headers: { origin: 'https://evil.example' } })
+check('a cross-site preflight is refused', r.status === 403, String(r.status))
+
+r = await call('/send', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' }, body: JSON.stringify({ base64: 'AQID' }) })
+check('a cross-site write is refused', r.status === 403, String(r.status))
+
 for (const fn of disposers) { try { await fn() } catch { /* best effort */ } }
 await new Promise((resolve) => server.close(resolve))
 await new Promise((resolve) => setTimeout(resolve, 1500))
