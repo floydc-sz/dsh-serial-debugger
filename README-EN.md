@@ -85,6 +85,11 @@ After installing, restart DeepSeek Harness or let Hot Module Replacement apply, 
 
 ## Release Notes
 
+### 1.1.6 · 2026-11-30
+
+- Security fix: the panel's HTTP route had no origin check and answered with a wildcard `Access-Control-Allow-Origin`, so any page could open or close the port or write to it. It now accepts only the desktop shell and same-origin callers, refuses everything else with 403, and echoes the accepted origin instead of `*`
+- Added `DSH_SERIAL_ALLOWED_ORIGINS` for carriers that are neither of those
+
 ### 1.1.5 · 2026-11-13
 
 - The interface section gained a screenshot, so the panel in the right sidebar can be seen without installing it
