@@ -32,6 +32,7 @@ The plugin lives in the **right sidebar of the DeepSeek Harness main window**, a
 | Send area · input | `Ctrl+Enter` sends, and **「发送/Send」** / **「清除发送/Clear send」** sit on the right. |
 | Send area · switches | **Above** the input: **「16进制发送/Hex send」** (accepts `AA 55 01` and `0xAA,0x55`), **「发送新行/Append newline」**, **「定时发送/Timed send」** and its **「周期/Period」** in milliseconds. |
 | Send area · files | **「打开文件/Open file」**, **「发送文件/Send file」** and **「停止发送/Stop sending」**, with the transfer progress bar and percentage on the right. |
+| Flashing | The bottom band: writes over **SWD** through [probe-rs](https://probe.rs) to **J-Link / DAPLink**. Pick a probe, name the chip (the dropdown searches), choose an `.elf`/`.hex` file, optionally **「校验/Verify」**; it shows a progress bar and the tool's own output. |
 | Help | Opens the feature help; close it with 「关闭/Close」. |
 | Language | The **「语言/Language」** dropdown picks this plugin's Chinese or English interface; with no choice made it follows DeepSeek Harness's own language. |
 
@@ -75,6 +76,10 @@ After installing, restart DeepSeek Harness or let Hot Module Replacement apply, 
   ```
 
   Without that, opening the port reports a clear message.
+
+- **Flashing (optional).** Flashing over SWD needs [probe-rs](https://probe.rs) on this machine; it drives both J-Link and DAPLink, and the plugin does not bundle it. Once installed the band shows its version; without it the band shows install instructions only. Linux needs a udev rule (or the user in `plugdev`); on Windows a J-Link needs the SEGGER driver, while DAPLink is driverless.
+
+- **Access control on the local route.** The panel's HTTP route accepts only the DSH desktop shell (`dsh-app://app`) or a same-origin caller; anything else gets a 403, and the response no longer carries a wildcard `Access-Control-Allow-Origin`. Add other origins with the `DSH_SERIAL_ALLOWED_ORIGINS` environment variable (comma separated).
 
 - **DSH `>= 0.2.0-rc.1`** (see `dsh.engines.dsh` in `package.json`).
 

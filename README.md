@@ -32,6 +32,7 @@ DeepSeek Harness 串口调试插件，在 DeepSeek Harness 界面内提供一个
 | 发送区·输入 | `Ctrl+Enter` 发送，右侧是「发送」「清除发送」                                                                                                  |
 | 发送区·开关 | 输入框**上方**一行：「16进制发送」（`AA 55 01`、`0xAA,0x55` 均可）「发送新行」「定时发送」＋「周期」毫秒                                                            |
 | 发送区·文件 | 「打开文件」「发送文件」「停止发送」，右侧是传输进度条与百分比                                                                                               |
+| 烧录     | 面板最下面一段：经 **SWD** 用 [probe-rs](https://probe.rs) 烧录 **J-Link / DAPLink**。选探针、填芯片名（下拉可搜索）、选 `.elf`／`.hex` 固件，可选「校验」；带进度条与工具原始输出 |
 | 帮助     | 点击弹出功能说明；点「关闭」关掉说明                                                                                                            |
 | 语言     | 「语言」下拉，可选择本插件的中文界面或 English 界面；未选择时界面跟随 DeepSeek Harness 自身语言                                                                 |
 
@@ -75,6 +76,10 @@ dsh plugin --profile desktop add <本包路径>
   ```
 
   未加入时打开会得到明确提示。
+
+- **烧录（可选）**：经 SWD 烧录需要在本机安装 [probe-rs](https://probe.rs)，J-Link 与 DAPLink 都由它驱动，插件不捆绑。装好后烧录区会显示版本号，未装时只显示安装提示。Linux 需要 udev 规则（或把用户加入 `plugdev`）；Windows 上 J-Link 需装 SEGGER 驱动，DAPLink 免驱。
+
+- **本地接口的访问控制**：面板使用的 HTTP 路由只接受来自 DSH 桌面壳（`dsh-app://app`）或同源的请求，其它网页一律返回 403；响应也不再回通配的 `Access-Control-Allow-Origin`。需要放行其它来源时，用环境变量 `DSH_SERIAL_ALLOWED_ORIGINS` 追加（逗号分隔）。
 
 - **DSH `>= 0.2.0-rc.1`**（见 `package.json` 的 `dsh.engines.dsh`）。
 
