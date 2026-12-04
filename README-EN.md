@@ -76,11 +76,16 @@ After installing, restart DeepSeek Harness or let Hot Module Replacement apply, 
 
   Without that, opening the port reports a clear message.
 
-- **Access control on the local route.** The panel's HTTP route accepts only the DSH desktop shell (`dsh-app://app`) or a same-origin caller; anything else gets a 403, and the response no longer carries a wildcard `Access-Control-Allow-Origin`. Add other origins with the `DSH_SERIAL_ALLOWED_ORIGINS` environment variable (comma separated).
+- **Access control on the local route.** The route goes through DSH's own admission first (`connection.requestRejection`, which applies the carrier's Host/Origin checks and browser authentication) and returns its 401/403 as is; a host without that service falls back to the plugin's Origin gate (only `dsh-app://app` and same-origin). The response no longer carries a wildcard `Access-Control-Allow-Origin`. Add other origins with the `DSH_SERIAL_ALLOWED_ORIGINS` environment variable (comma separated).
 
 - **DSH `>= 0.2.0-rc.1`** (see `dsh.engines.dsh` in `package.json`).
 
 ## Release Notes
+
+### 1.1.7 · 2026-12-04
+
+- The panel's HTTP route now goes through DSH's own admission first — `connection.requestRejection`, which applies the carrier's Host/Origin checks and browser authentication — and returns its 401/403 as is. The plugin's own Origin gate stays for a host without that service
+- A host that throws is treated as a refusal, never as an open route
 
 ### 1.1.6 · 2026-11-30
 

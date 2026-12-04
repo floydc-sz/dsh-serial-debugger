@@ -21,7 +21,10 @@ const webCtx = {
 const fakeCtx = {
   effect: (fn) => { disposers.push(fn()) },
   inject: (deps, cb) => { cb(webCtx) },
+  // DSH's admission service, stubbed; individual checks set it to a verdict.
+  get: (key) => (key === 'connection' ? connectionStub : undefined),
 }
+let connectionStub
 
 apply(fakeCtx)
 
@@ -96,7 +99,28 @@ check('unknown action reports 404', r.status === 404 && r.json.ok === false, JSO
 r = await call('/state', { method: 'PUT' })
 check('GET-only endpoints reject other verbs', r.status === 200 && r.json.ok === true, 'state accepts any verb as a read')
 
-// ── origin gate ───────────────────────────────────────────────────────────────
+// ── host admission ────────────────────────────────────────────────────────────
+// The route must accept the host's own verdict: `connection.requestRejection` is the
+// check DSH trusts, and skipping it is what the catalog disclosure was about.
+connectionStub = { requestRejection: () => 403 }
+r = await call('/state?since=-1')
+check('a host 403 is returned as is', r.status === 403 && r.json.ok === false, `${r.status} ${r.json.error ?? ''}`)
+
+connectionStub = { requestRejection: () => 401 }
+r = await call('/state?since=-1')
+check('a host 401 is returned as is', r.status === 401, String(r.status))
+
+connectionStub = { requestRejection: () => { throw new Error('boom') } }
+r = await call('/state?since=-1')
+check('a host that cannot answer closes the route', r.status === 403, String(r.status))
+
+connectionStub = { requestRejection: () => undefined }
+r = await call('/state?since=-1')
+check('a host that admits lets the request through', r.status === 200 && r.json.ok === true, String(r.status))
+
+connectionStub = undefined
+
+// ── origin gate (fallback when the host has no admission service) ────────────
 // The route drives hardware, so a page the reader happens to have open must not be
 // able to reach it. DSH leaves this check to the plugin.
 r = await call('/state?since=-1', { headers: { origin: 'https://evil.example' } })

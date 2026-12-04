@@ -76,11 +76,16 @@ dsh plugin --profile desktop add <本包路径>
 
   未加入时打开会得到明确提示。
 
-- **本地接口的访问控制**：面板使用的 HTTP 路由只接受来自 DSH 桌面壳（`dsh-app://app`）或同源的请求，其它网页一律返回 403；响应也不再回通配的 `Access-Control-Allow-Origin`。需要放行其它来源时，用环境变量 `DSH_SERIAL_ALLOWED_ORIGINS` 追加（逗号分隔）。
+- **本地接口的访问控制**：路由先交给 DSH 自己的准入检查（`connection.requestRejection`，负责 Host/Origin 校验与浏览器认证），宿主拒绝时原样返回它的 401/403；宿主没有该服务时退回插件自带的 Origin 校验（只接受 `dsh-app://app` 与同源）。响应不再回通配的 `Access-Control-Allow-Origin`。需要放行其它来源时，用环境变量 `DSH_SERIAL_ALLOWED_ORIGINS` 追加（逗号分隔）。
 
 - **DSH `>= 0.2.0-rc.1`**（见 `package.json` 的 `dsh.engines.dsh`）。
 
 ## 版本更新
+
+### 1.1.7 · 2026-12-04
+
+- 面板的 HTTP 路由改为先接入 DSH 自身的准入检查 `connection.requestRejection`（负责 Host/Origin 校验与浏览器认证），宿主拒绝时原样返回它的 401/403；插件自带的 Origin 校验保留给没有该服务的旧宿主
+- 宿主准入抛错时按拒绝处理，不会退化成开放路由
 
 ### 1.1.6 · 2026-11-30
 
