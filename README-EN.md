@@ -82,6 +82,13 @@ After installing, restart DeepSeek Harness or let Hot Module Replacement apply, 
 
 ## Release Notes
 
+### 1.1.8 · 2026-12-04
+
+- Removed the unreleased SWD flashing subsystem: the `probe-rs` backend, firmware discovery and chip sniffing, adapter polling, and the band at the bottom of the panel. Nothing probes an external tool on mount or polls a debug adapter every two seconds any more, so the serial path is lighter and steadier
+- Fixed: the four hex-send validation messages stayed Chinese in the English interface; they now follow the 「语言」 switch
+- Fixed: a failed file read showed the key name `readFileFailed` instead of the message
+- Tests: the flashing suite is gone, and the dictionaries are checked for both a missing literal key and an entry nothing reads
+
 ### 1.1.7 · 2026-12-04
 
 - The panel's HTTP route now goes through DSH's own admission first — `connection.requestRejection`, which applies the carrier's Host/Origin checks and browser authentication — and returns its 401/403 as is. The plugin's own Origin gate stays for a host without that service
