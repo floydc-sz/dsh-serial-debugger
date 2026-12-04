@@ -72,6 +72,14 @@ check('both dictionaries carry the same keys', JSON.stringify(zhKeys) === JSON.s
 check('no dictionary value is empty', zhKeys.every((k) => exports_.MESSAGES.zh[k] !== '') && enKeys.every((k) => exports_.MESSAGES.en[k] !== ''))
 check('dictionary size is plausible', zhKeys.length >= 50, `${zhKeys.length} keys`)
 check('zh and en actually differ', exports_.MESSAGES.zh.port !== exports_.MESSAGES.en.port, `${exports_.MESSAGES.zh.port} / ${exports_.MESSAGES.en.port}`)
+// A call site naming a key the dictionary does not have shows the raw key in the
+// panel, and an entry nothing reads is dead copy; both are silent in a browser, so
+// they are asserted from the source rather than trusted.
+const literalKeys = [...new Set([...source.matchAll(/\btc?\("([A-Za-z0-9_.]+)"/g)].map((match) => match[1]))]
+const missingKeys = literalKeys.filter((key) => exports_.MESSAGES.zh[key] === undefined)
+check('every literal dictionary key resolves', missingKeys.length === 0, missingKeys.join(',') || `${literalKeys.length} keys`)
+const unusedKeys = zhKeys.filter((key) => !literalKeys.includes(key) && !exports_.HELP_KEYS.includes(key))
+check('no dictionary entry is dead', unusedKeys.length === 0, unusedKeys.join(',') || `${zhKeys.length} used`)
 
 const tr = exports_.translate
 check('translate resolves a zh key', tr('zh', 'port') === '串口选择', tr('zh', 'port'))
@@ -304,6 +312,19 @@ check('odd-length hex is rejected', throws(() => enc('ABC', 'hex', 'none')))
 check('non-hex characters are rejected', throws(() => enc('ZZ', 'hex', 'none')))
 check('empty hex with no ending is rejected', throws(() => enc('', 'hex', 'none')))
 
+// Those four rejections reach the reader in the problem strip, so they are the
+// dictionary's copy and follow the language the header switch selects — the same
+// call must answer in Chinese, then in English, then back.
+const messageOf = (fn) => { try { fn(); return '' } catch (error) { return error.message } }
+check('a rejected hex send speaks the host language', messageOf(() => enc('ZZ', 'hex', 'none')) === exports_.translate('zh', 'errHexInvalid'), messageOf(() => enc('ZZ', 'hex', 'none')))
+const enCtx = makeCtx()
+enCtx.get = (name) => (name === 'locale' ? { getLocale: () => ({ active: 'en-US' }) } : undefined)
+exports_.apply(enCtx)
+check('the same rejection follows a locale switch', messageOf(() => enc('ZZ', 'hex', 'none')) === exports_.translate('en', 'errHexInvalid'), messageOf(() => enc('ZZ', 'hex', 'none')))
+// Back to the host's own language: the render checks below read the panel's Chinese copy.
+exports_.apply(makeCtx())
+check('the encoder answers Chinese again', messageOf(() => enc('', 'text', 'none')) === exports_.translate('zh', 'errEmpty'), messageOf(() => enc('', 'text', 'none')))
+
 // ── render tree ────────────────────────────────────────────────────────────
 hookIndex = 0
 hookSlots.length = 0
@@ -340,10 +361,10 @@ check('renders the open-port control', joined.includes('打开串口'))
 // The label is a row sibling rather than a fixed-width Field: a Field's unused
 // width sat inside the box and made the first gap wider than the rest.
 check('the port-action label shares the row, so every gap matches', !source.includes('label: t("portAction")') && (source.match(/t\("portAction"\)/g) ?? []).length === 1, `${(source.match(/t\("portAction"\)/g) ?? []).length} label`)
-// Four buttons draw at the action width — the three parameter actions and the
-// flashing band's 刷新连接 — so they read as peers; 帮助 is narrower because its label
-// is two characters and it sits in the row above.
-check('the action buttons share one width and 帮助 is narrower', (source.match(/width: ACTION_BUTTON_WIDTH/g) ?? []).length === 4 && (source.match(/width: HELP_BUTTON_WIDTH/g) ?? []).length === 1, `${(source.match(/width: ACTION_BUTTON_WIDTH/g) ?? []).length} action + ${(source.match(/width: HELP_BUTTON_WIDTH/g) ?? []).length} help`)
+// Three buttons draw at the action width — the parameter actions — so they read
+// as peers; 帮助 is narrower because its label is two characters and it sits in
+// the row above.
+check('the action buttons share one width and 帮助 is narrower', (source.match(/width: ACTION_BUTTON_WIDTH/g) ?? []).length === 3 && (source.match(/width: HELP_BUTTON_WIDTH/g) ?? []).length === 1, `${(source.match(/width: ACTION_BUTTON_WIDTH/g) ?? []).length} action + ${(source.match(/width: HELP_BUTTON_WIDTH/g) ?? []).length} help`)
 check('renders the window actions', joined.includes('保存窗口') && joined.includes('清除接收'))
 // Clearing the log is routine and reversible, so it wears the normal ink rather
 // than the danger red reserved for closing a port and stopping a transfer.
@@ -374,7 +395,7 @@ check('renders the composer textarea', tags.includes('textarea'))
 // were nearly invisible against the panel. A silent revert here is a visual
 // regression no behavioural check would catch.
 const inputBorderUses = source.split('${COLORS.borderInput}').length - 1
-check('the text wells use the stronger input border', inputBorderUses === 3 && source.includes('borderInput:'), `usages=${inputBorderUses}`)
+check('the text wells use the stronger input border', inputBorderUses === 2 && source.includes('borderInput:'), `usages=${inputBorderUses}`)
 // One type size shared by both wells, one step above the surrounding controls.
 const textSizeUses = source.split('fontSize: TEXT_SIZE,').length - 1
 check('both text wells share one type size', textSizeUses === 2, `usages=${textSizeUses}`)
@@ -393,7 +414,7 @@ check(
 )
 check('each explanation names its own control', tr('zh', 'hDtr').includes('「DTR」') && tr('zh', 'hRts').includes('「RTS」') && tr('zh', 'hAutoScroll').includes('「自动滚动」'))
 check('no help line merges two controls', exports_.HELP_KEYS.every((key) => (exports_.MESSAGES.zh[key].match(/「/g) ?? []).length <= 1), exports_.HELP_KEYS.filter((key) => (exports_.MESSAGES.zh[key].match(/「/g) ?? []).length > 1).join(','))
-check('every control in the panel has an entry', exports_.HELP_KEYS.length === 30, `${exports_.HELP_KEYS.length} entries`)
+check('every control in the panel has an entry', exports_.HELP_KEYS.length === 25, `${exports_.HELP_KEYS.length} entries`)
 // The receive area and the send box explain themselves on screen; listing them only
 // made the reader scroll past the controls they were actually looking up.
 check(
@@ -443,92 +464,17 @@ check(
 )
 check(
 	'the help keeps that order through the send band',
-	exports_.HELP_KEYS.slice(LAYOUT_ORDER.length).join(',') === 'hHexSend,hNewline,hTimedSend,hPeriod,hSend,hClearSend,hOpenFile,hSendFile,hStopSending,hFlashTool,hFlashProbe,hFlashChip,hFlashFile,hFlashVerify',
+	exports_.HELP_KEYS.slice(LAYOUT_ORDER.length).join(',') === 'hHexSend,hNewline,hTimedSend,hPeriod,hSend,hClearSend,hOpenFile,hSendFile,hStopSending',
 	exports_.HELP_KEYS.slice(LAYOUT_ORDER.length).join(','),
 )
 
-// ── flashing band ─────────────────────────────────────────────────────────────
-// The band is the last one on the surface: the receive area shrank and the send
-// band moved up precisely because it sits below them.
-check('the flash band follows the send band', at('选择固件') >= 0 && at('选择固件') > at('发送文件'), `flash=${at('选择固件')} sendFile=${at('发送文件')}`)
-// Detection feedback is about this band, so it belongs in the flash log rather
-// than in the panel-wide problem strip.
-const detectBody = source.slice(source.indexOf('const flashDetect'), source.indexOf('const scanForFirmware'))
-check('detection feedback goes to the flash log', detectBody.includes('pushFlashLocal') && detectBody.includes('flashDetecting'), detectBody.length + ' chars')
-check('detection feedback skips the panel problem strip', !detectBody.includes('setProblem'), detectBody.includes('setProblem') ? 'still calls setProblem' : 'log only')
-// Height budget: the flash log is sized in lines (six of its own 15px line height),
-// and the receive area takes back the remainder.
-check('the flash log keeps a fixed height', /height: FLASH_LOG_LINE \* FLASH_LOG_LINES/.test(source), source.match(/height: \d+, overflowY/)?.[0] ?? 'line-based')
-check('the flash log shows exactly six lines', /const FLASH_LOG_LINES = 6;/.test(source) && /const FLASH_LOG_LINE = 15;/.test(source) && /lineHeight: `\$\{FLASH_LOG_LINE\}px`/.test(source), '6 × 15px')
-check('the flash band is content-sized', /flex: "none", display: "flex", flexDirection: "column", gap: 6, paddingTop: 6/.test(source), 'flash band sizes to its rows')
 check('the receive area takes the leftover height again', /flex: "1 1 200px"/.test(source), source.match(/flex: "1 1 \d+px"/)?.[0] ?? 'not found')
-// The bar reports on the log above it, so it sits below the log rather than between
-// the buttons and the output. Anchored on the bar's own width expression: the bare
-// `flashPercent` text also appears earlier, in the phase label.
-const logIndex = source.indexOf('ref: flashLogRef')
-const barIndex = source.indexOf('width: `${flashPercent}%`')
-check('the progress bar sits under the log', logIndex >= 0 && barIndex >= 0 && logIndex < barIndex, `log=${logIndex} bar=${barIndex}`)
-// Full width: the track is a direct child of the column band, so it stretches to the
-// log's width instead of being shortened by a percentage label beside it.
-check('the progress track is the flexible cell', /\.\.\.BAR_TRACK, position: "relative", flex: 1, minWidth: 60/.test(source), 'track flexes in its row')
-// The overlaid phase label has to fit inside the track it is drawn on.
-check('the phase label fits the track', /fontSize: 10, lineHeight: "12px"/.test(source), 'line height matches the track')
-// One track definition for both bars, so the send area and the flashing band cannot
-// drift apart in height or edge treatment.
-check('both bars draw the shared track', /const BAR_TRACK = \{/.test(source) && source.split('...BAR_TRACK').length - 1 === 2, `${source.split('...BAR_TRACK').length - 1} call sites`)
+check('the send bar draws the shared track', /const BAR_TRACK = \{/.test(source) && source.split('...BAR_TRACK').length - 1 === 1, `${source.split('...BAR_TRACK').length - 1} call sites`)
 check('the track edge is an inset shadow', /const BAR_TRACK = \{[^}]*height: 12,[^}]*boxShadow: `inset 0 0 0 1px/.test(source), 'no border on the track')
-// The status dot carries four states, in the order that decides whether a run can
-// start: missing tool, missing adapter, adapter attached, run in progress.
-check(
-	'the status dot reports four states',
-	['flashStatusNoTool', 'flashStatusNoProbe', 'flashStatusConnected', 'flashStatusRunning'].every((key) => source.includes(key)),
-	'missing tool / no adapter / attached / running',
-)
-check(
-	'a missing tool warns and a missing adapter idles',
-	/const statusDot = flashRunning \? COLORS\.error : !flashFound \? COLORS\.warn : selectedProbe === null \? COLORS\.idle : COLORS\.success/.test(source),
-	'red / yellow / grey / green',
-)
-check('the band is titled 仿真器', tr('zh', 'flashTitle') === '仿真器', tr('zh', 'flashTitle'))
-// The band's only button is the adapter refresh: there is no adapter picker any more,
-// so the refresh has to say what it refreshes.
-check('the refresh button names the adapter', tr('zh', 'flashRedetect') === '刷新连接', tr('zh', 'flashRedetect'))
-// Same box as the parameter action buttons, so it does not read as a narrower peer.
-check('the refresh button shares the action width', /width: ACTION_BUTTON_WIDTH, flex: "none" \} \}, t\("flashRedetect"\)/.test(source), '86px')
-check('the adapter picker is gone', !/value: flashProbe/.test(source) && !/\bsetFlashProbe\(/.test(source), 'no dropdown')
-// The chip row's dot reports firmware discovery: green when an .elf was found under the
-// remembered directory, grey otherwise.
-check('the chip row carries a firmware dot', /background: fwFound \? COLORS\.success : COLORS\.idle/.test(source), 'green / grey')
-check('the firmware dot spells out both states', tr('zh', 'flashFwDetected') === 'elf固件已识别' && tr('zh', 'flashFwMissing') === '未识别到固件', `${tr('zh', 'flashFwDetected')} / ${tr('zh', 'flashFwMissing')}`)
-check('the firmware directory is remembered', source.includes('FW_ROOT_KEY') && source.includes('localStorage.setItem(FW_ROOT_KEY'), 'stored on scan')
-check('a detected firmware is flashed by path', /payload\.filePath = flashFirmware\.filePath/.test(source), 'no upload for detected files')
-// The detected chip has to end up in the field, not only in the log: an empty box over a
-// known part reads as "nothing found".
-check('the detected chip fills the field', /setDetectedChip\(result\.chip\);\s*\n\s*setFlashChip\(result\.chip\)/.test(source), 'written on scan')
-check('the detected chip survives as the placeholder', /placeholder: flashChip\.trim\(\) === "" && detectedChip !== "" \? detectedChip/.test(source), 'shown when cleared')
-// The directory is discovered rather than typed: the panel asks the host for the session's
-// workspace before falling back to the remembered field.
-check('the workspace is asked for on open', /api\.flashWorkspace\(\)/.test(source), 'host supplies the path')
-// The directory row is gone: the workspace is discovered, so the only firmware actions
-// left are the rescan and the manual override, both on the chip row.
-check('the firmware directory row is gone', !source.includes('flashFwDir'), 'no directory input')
-// The chip field is free text: no catalogue, no dropdown, nothing fetched on focus.
-check('the chip field has no dropdown', !source.includes('datalist') && !source.includes('flashChips') && !source.includes('loadChips'), 'free text only')
-// Unplugging the adapter must change the dot without a click, so the list is polled.
-check('the adapter list follows hot-plug', /const PROBE_POLL_MS = \d+;/.test(source) && /timer = setTimeout\(tick, PROBE_POLL_MS\)/.test(source), 'polled')
-check('a run pauses adapter polling', /if \(!flashRunningRef\.current\) \{/.test(source), 'guarded by a ref')
-// The poller must not depend on the tool object: the host replaces it on every state
-// frame, which tore the timer down before it could ever fire.
-check('the poller depends on a value, not the tool object', /const flashToolFound = Boolean\(flashTool && flashTool\.found\)/.test(source) && /\}, \[flashToolFound\]\)/.test(source), 'boolean dep')
-check('state frames keep the tool object stable', /previous\.found === flash\.tool\.found && previous\.version === flash\.tool\.version/.test(source), 'identity preserved')
-// Both bars are built the same way — flexible track, 6px gap, 34px percentage column —
-// so their right edges land on one vertical line without an inset on either.
+// The progress row is a flexible track, a 6px gap and a 34px percentage column,
+// so the readout lands on one vertical line without an inset of its own.
 const percentColumns = source.split('width: 34, textAlign: "right"').length - 1
-check('the two progress bars share a right edge', percentColumns === 2, `${percentColumns} percentage columns`)
-// The percentage is a cell of that row, not a label inside the track: it appears once
-// in the fill width and once in the column, and nowhere in the overlay.
-const percentTexts = source.split('${flashPercent}%`').length - 1
-check('the percentage sits outside the track', percentTexts === 2, `${percentTexts} draw sites`)
+check('the progress bar ends on one percentage column', percentColumns === 1, `${percentColumns} percentage columns`)
 check('the composer is taller than the old three rows', /rows: [4-9]\d*,/.test(source), source.match(/rows: \d+,/)?.[0])
 check('串口操作 sits in the parameters band', at('串口操作') >= 0 && at('串口操作') < at('开始接收数据'), `op=${at('串口操作')}`)
 check(

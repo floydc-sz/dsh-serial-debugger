@@ -17,7 +17,6 @@ const here = dirname(fileURLToPath(import.meta.url))
 const SUITES = [
 	{ name: 'serial bridge protocol (PowerShell)', file: 'test-helper.mjs', platforms: ['win32'] },
 	{ name: 'serial bridge protocol (POSIX)', file: 'test-helper-posix.mjs' },
-	{ name: 'probe-rs flashing backend', file: 'test-flash.mjs' },
 	{ name: 'host half + HTTP route', file: 'test-host.mjs' },
 	{ name: 'client bundle + render', file: 'test-client.mjs' },
 	{ name: 'full data path (loopback)', file: 'test-loopback.mjs' },

@@ -4,16 +4,9 @@ import http from 'node:http'
 import { pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { tmpdir } from 'node:os'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const hostModule = pathToFileURL(join(here, '..', 'lib', 'index.js')).href
-// The flashing route is exercised through the same fake the backend suite uses, so
-// this half is covered without a probe or a toolchain. Both are read lazily, but
-// set before `apply` so the point is unambiguous.
-process.env.DSH_PROBE_RS = join(here, 'fake-probe-rs.mjs')
-process.env.DSH_PROFILE_DIR = join(tmpdir(), 'dsh-flash-host-profile')
 const { apply, name } = await import(hostModule)
 
 const disposers = []
@@ -148,92 +141,6 @@ check('a cross-site preflight is refused', r.status === 403, String(r.status))
 
 r = await call('/send', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' }, body: JSON.stringify({ base64: 'AQID' }) })
 check('a cross-site write is refused', r.status === 403, String(r.status))
-
-// ── flashing over the same route ──────────────────────────────────────────────
-r = await call('/state?since=-1&flashSince=-1')
-check('state carries the flashing block', r.json.flash !== undefined && typeof r.json.flash.next === 'number', JSON.stringify(r.json.flash?.job ?? null))
-
-r = await post('/flash/detect')
-check('flash: the tool is detected through the route', r.json.ok === true && r.json.tool.found === true, JSON.stringify(r.json.tool))
-check('flash: the detected version is reported', typeof r.json.tool.version === 'string' && r.json.tool.version !== '', String(r.json.tool.version))
-
-r = await call('/flash/probes')
-check('flash: probes are listed', r.json.ok === true && r.json.probes.length === 2, JSON.stringify(r.json.probes))
-
-r = await call('/flash/chips?q=F103')
-check('flash: the chip query filters', r.json.ok === true && r.json.chips.length > 0 && r.json.chips.every((c) => c.includes('F103')), JSON.stringify(r.json.chips))
-
-r = await post('/flash/run', { kind: 'flash', chip: '', fileName: 'app.elf', base64: 'AAAA' })
-check('flash: an empty chip is refused', r.json.ok === false && typeof r.json.error === 'string', r.json.error)
-
-r = await post('/flash/run', { kind: 'flash', chip: 'STM32F103C8', fileName: 'app.bin', base64: 'AAAA' })
-check('flash: a .bin firmware is refused', r.json.ok === false && /elf|hex/i.test(r.json.error), r.json.error)
-
-r = await post('/flash/run', {
-  kind: 'flash',
-  chip: 'STM32F103C8',
-  fileName: 'app.elf',
-  base64: Buffer.from('fake-elf').toString('base64'),
-  verify: true,
-})
-check('flash: a run returns a job immediately', r.json.ok === true && r.json.job && r.json.job.running === true, JSON.stringify(r.json.job ?? null))
-
-let flashJob = r.json.job
-for (let attempt = 0; attempt < 60 && flashJob && flashJob.running; attempt += 1) {
-  await new Promise((resolve) => setTimeout(resolve, 100))
-  const frame = await call('/state?since=-1&flashSince=-1')
-  flashJob = frame.json.flash?.job
-}
-check('flash: the job finishes', flashJob !== null && flashJob !== undefined && flashJob.running === false, JSON.stringify(flashJob ?? null))
-check('flash: the job reports success', flashJob !== null && flashJob !== undefined && flashJob.ok === true, String(flashJob?.error ?? ''))
-check('flash: progress reached 100%', flashJob !== null && flashJob !== undefined && flashJob.percent === 100, String(flashJob?.percent))
-
-r = await call('/state?since=-1&flashSince=-1')
-check('flash: its output was logged', r.json.flash.lines.length > 0 && r.json.flash.lines.some((line) => line.kind === 'stage'), `lines=${r.json.flash.lines.length}`)
-const flashCursorNow = r.json.flash.next
-r = await call(`/state?flashSince=${flashCursorNow}`)
-check('flash: incremental reads return only newer lines', r.json.flash.lines.length === 0, `lines=${r.json.flash.lines.length}`)
-
-// ── firmware discovery over the route ─────────────────────────────────────────
-const firmwareTree = mkdtempSync(join(tmpdir(), 'dsh-host-scan-'))
-mkdirSync(join(firmwareTree, 'build'), { recursive: true })
-const elf = Buffer.alloc(28)
-elf[0] = 0x7f; elf[1] = 0x45; elf[2] = 0x4c; elf[3] = 0x46
-elf[4] = 1; elf[5] = 1; elf[6] = 1
-elf.writeUInt16LE(2, 16)
-elf.writeUInt16LE(0x28, 18)
-elf.writeUInt32LE(1, 20)
-elf.writeUInt32LE(0x08000000, 24)
-const firmwarePath = join(firmwareTree, 'build', 'app.elf')
-writeFileSync(firmwarePath, elf)
-
-r = await call(`/flash/scan?root=${encodeURIComponent(firmwareTree)}`)
-check('flash: the scan finds the firmware', r.json.ok === true && r.json.firmware.length === 1, JSON.stringify(r.json.firmware?.map((f) => f.relative)))
-const detectedPath = r.json.firmware?.[0]?.path
-
-// Chip identification comes from the project descriptor, not the adapter: a vendor
-// driver owns the J-Link, so probe-rs cannot be asked while it is installed.
-writeFileSync(join(firmwareTree, 'proj.uvprojx'), '<Project><Target><Device>STM32F103C8</Device></Target></Project>')
-r = await call(`/flash/scan?root=${encodeURIComponent(firmwareTree)}`)
-check('flash: the scan names the chip', r.json.chip === 'STM32F103C8', String(r.json.chip))
-check('flash: the chip source is reported', r.json.chipSource === 'proj.uvprojx', String(r.json.chipSource))
-
-r = await call('/flash/scan?root=relative/path')
-check('flash: the scan refuses a relative root', r.json.ok === false && typeof r.json.error === 'string', r.json.error)
-
-r = await post('/flash/run', { kind: 'flash', chip: 'STM32F103C8', filePath: 'relative.elf' })
-check('flash: a relative firmware path is refused', r.json.ok === false && /绝对路径/.test(r.json.error), r.json.error)
-
-r = await post('/flash/run', { kind: 'flash', chip: 'STM32F103C8', filePath: detectedPath })
-check('flash: a detected path is accepted', r.json.ok === true && r.json.job?.running === true, JSON.stringify(r.json.job ?? null))
-let pathJob = r.json.job
-for (let attempt = 0; attempt < 60 && pathJob && pathJob.running; attempt += 1) {
-  await new Promise((resolve) => setTimeout(resolve, 100))
-  const frame = await call('/state?since=-1&flashSince=-1')
-  pathJob = frame.json.flash?.job
-}
-check('flash: flashing a detected path succeeds', pathJob !== null && pathJob !== undefined && pathJob.running === false && pathJob.ok === true, String(pathJob?.error ?? ''))
-rmSync(firmwareTree, { recursive: true, force: true })
 
 for (const fn of disposers) { try { await fn() } catch { /* best effort */ } }
 await new Promise((resolve) => server.close(resolve))
