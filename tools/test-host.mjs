@@ -11,16 +11,25 @@ const { apply, name } = await import(hostModule)
 
 const disposers = []
 const routes = []
+const providedServices = new Map()
+const registeredTools = []
 
 const webCtx = {
   effect: (fn) => { disposers.push(fn()) },
   webServer: {
     register: (route) => { routes.push(route); return () => { routes.splice(routes.indexOf(route), 1) } },
   },
+  tools: {
+    register: (definition) => {
+      registeredTools.push(definition)
+      return () => { registeredTools.splice(registeredTools.indexOf(definition), 1) }
+    },
+  },
 }
 const fakeCtx = {
   effect: (fn) => { disposers.push(fn()) },
   inject: (deps, cb) => { cb(webCtx) },
+  provide: (name, value) => { providedServices.set(name, value) },
   // DSH's admission service, stubbed; individual checks set it to a verdict.
   get: (key) => (key === 'connection' ? connectionStub : undefined),
 }
@@ -55,6 +64,22 @@ const post = (path, body) => call(path, { method: 'POST', headers: { 'content-ty
 
 check('host exports the expected plugin name', name === 'serial-debugger', name)
 check('registers exactly one route under its own prefix', routes.length === 1 && routes[0].path === '/dsh-serial-debugger', JSON.stringify(routes.map((r) => [r.kind, r.path])))
+
+// ── two callers, one implementation ─────────────────────────────────────────
+// The plugin hands other plugins a service and gives the agent one read-only
+// tool; both must exist, and the route and the tool must share one cursor.
+const service = providedServices.get('serialDebugger')
+check('provides the serialDebugger service', service !== undefined && typeof service.tail === 'function' && typeof service.status === 'function', [...providedServices.keys()].join(','))
+check('the service is read-only for other plugins', service !== undefined && ['send', 'sendBase64', 'open', 'close', 'clear'].every((method) => service[method] === undefined), ['send', 'sendBase64', 'open', 'close', 'clear'].filter((method) => service !== undefined && service[method] !== undefined).join(',') || 'no write methods')
+check('the service hides the raw snapshot', service !== undefined && service.snapshot === undefined && typeof service.listPorts === 'function')
+check('registers exactly one agent tool', registeredTools.length === 1 && registeredTools[0].name === 'serial_debugger', registeredTools.map((tool) => tool.name).join(',') || 'none')
+check('the tool is read-only', registeredTools.length === 1 && JSON.stringify(registeredTools[0].parameters.properties.action.enum) === '["status","tail"]')
+const toolStatus = registeredTools.length === 1 ? await registeredTools[0].execute({ action: 'status' }) : null
+check('the tool answers with the port state', toolStatus !== null && toolStatus.ok === true && typeof toolStatus.status.ready === 'boolean', JSON.stringify(toolStatus && toolStatus.status))
+const stateFrame = await call('/state?since=-1')
+const toolTail = registeredTools.length === 1 ? await registeredTools[0].execute({ action: 'tail', limit: 5 }) : null
+check('the route and the tool share one cursor', toolTail !== null && stateFrame.json.next === toolTail.next, `route=${stateFrame.json.next} tool=${toolTail && toolTail.next}`)
+check('the tool result is renderable', registeredTools.length === 1 && JSON.stringify(registeredTools[0].output.render({}, toolTail)).includes('"type":"text"'))
 
 let r = await call('/state?since=-1')
 check('state is served before any port is opened', r.status === 200 && r.json.ok === true && r.json.status.connected === false, JSON.stringify(r.json.status))
@@ -141,6 +166,35 @@ check('a cross-site preflight is refused', r.status === 403, String(r.status))
 
 r = await call('/send', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' }, body: JSON.stringify({ base64: 'AQID' }) })
 check('a cross-site write is refused', r.status === 403, String(r.status))
+
+// ── the agent switch ─────────────────────────────────────────────────────────
+// `agentRead: false` must keep the panel's route and register no tool; the default
+// keeps the tool on. A second apply on a fresh scope is the cheapest proof, and it
+// never talks to a port because the bridge starts lazily.
+function freshScope() {
+  const tools = []
+  const routes = []
+  const scope = {
+    effect: (fn) => { fn() },
+    webServer: { register: (route) => { routes.push(route); return () => {} } },
+    tools: { register: (definition) => { tools.push(definition); return () => {} } },
+  }
+  const ctx = {
+    effect: (fn) => { fn() },
+    inject: (deps, cb) => { cb(scope) },
+    provide: () => {},
+    get: () => undefined,
+  }
+  return { ctx, tools, routes }
+}
+const off = freshScope()
+apply(off.ctx, { agentRead: false })
+check('agentRead: false registers no agent tool', off.tools.length === 0, `tools=${off.tools.length}`)
+check('agentRead: false keeps the panel route', off.routes.length === 1, `routes=${off.routes.length}`)
+const on = freshScope()
+apply(on.ctx, {})
+check('the default config keeps the agent tool on', on.tools.length === 1 && on.tools[0].name === 'serial_debugger', `tools=${on.tools.length}`)
+check('a config of null still registers the tool', (() => { const scope = freshScope(); apply(scope.ctx, null); return scope.tools.length === 1 })())
 
 for (const fn of disposers) { try { await fn() } catch { /* best effort */ } }
 await new Promise((resolve) => server.close(resolve))
