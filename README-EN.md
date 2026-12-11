@@ -4,7 +4,7 @@
 
 [![npm version](https://img.shields.io/npm/v/dsh-serial-debugger.svg)](https://www.npmjs.com/package/dsh-serial-debugger) [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![DSH](https://img.shields.io/badge/DSH-0.2.0--rc.1+-blue.svg)
 
-A serial-port debugger plugin for DeepSeek Harness. It puts a complete serial monitor/debug panel inside the DeepSeek Harness interface: **port parameter setup**, **live receive display**, and **data sending**.
+A serial-port debugger plugin for DeepSeek Harness. It supports **port parameter setup**, **real-time data reception and display**, **data transmission**, and **the agent reading and analysing what the serial port sends back**; the panel lives in the right sidebar, and the interface is available in Chinese and English.
 
 - npm package: `dsh-serial-debugger`
 - Repository: <https://github.com/floydc-sz/dsh-serial-debugger>
@@ -22,20 +22,41 @@ The plugin lives in the **right sidebar of the DeepSeek Harness main window**, a
 
 ![The serial debugger panel](docs/screenshot.png)
 
-| Interface area | Functions |
-| --- | --- |
-| Parameters · first row | The **「串口选择/Port」** dropdown shows each device with its description (such as `COM3:USB-SERIAL CH340` on Windows systems, `/dev/ttyUSB0:FTDI` on Linux systems), and **「刷新/Refresh」** re-enumerates; when nothing enumerates it falls back to a free-text field. The right end of the same row holds **「语言/Language」** and **「帮助/Help」**. |
-| Parameters · values | **「波特率/Baud rate」**, **「停止位/Stop bits」**, **「数据位/Data bits」** and **「校验位/Parity」**. |
-| Parameters · actions | **「串口操作/Port action」** opens or closes the port and locks the parameters while connected; **「保存窗口/Save window」** exports the receive area to .txt; **「清除接收/Clear receive」** empties it. |
-| Parameters · switches | **「16进制显示/Hex display」**, **「DTR」**, **「RTS」**, **「自动滚动/Auto-scroll」**, **「时间戳/Timestamps」**. |
-| Receive area | Only newlines in the data break lines; a status line at the bottom shows the connection, the current parameters, the send/receive byte counts and the line count. |
-| Send area · input | `Ctrl+Enter` sends, and **「发送/Send」** / **「清除发送/Clear send」** sit on the right. |
-| Send area · switches | **Above** the input: **「16进制发送/Hex send」** (accepts `AA 55 01` and `0xAA,0x55`), **「发送新行/Append newline」**, **「定时发送/Timed send」** and its **「周期/Period」** in milliseconds. |
-| Send area · files | **「打开文件/Open file」**, **「发送文件/Send file」** and **「停止发送/Stop sending」**, with the transfer progress bar and percentage on the right. |
-| Help | Opens the feature help; close it with 「关闭/Close」. |
-| Language | The **「语言/Language」** dropdown picks this plugin's Chinese or English interface; with no choice made it follows DeepSeek Harness's own language. |
+| Interface area         | Functions                                                                                                                                                                                                                                                                                                                                |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Parameters - first row | The **「串口选择/Port」** dropdown shows each device with its description (such as `COM3:USB-SERIAL CH340` on Windows systems, `/dev/ttyUSB0:FTDI` on Linux systems), and **「刷新/Refresh」** re-enumerates; when nothing enumerates it falls back to a free-text field. The right end of the same row holds **「语言/Language」** and **「帮助/Help」**. |
+| Parameters - values    | **「波特率/Baud rate」**, **「停止位/Stop bits」**, **「数据位/Data bits」** and **「校验位/Parity」**.                                                                                                                                                                                                                                                      |
+| Parameters - actions   | **「串口操作/Port action」** opens or closes the port and locks the parameters while connected; **「保存窗口/Save window」** exports the receive area to .txt; **「清除接收/Clear receive」** empties it.                                                                                                                                                  |
+| Parameters - switches  | **「16进制显示/Hex display」**, **「DTR」**, **「RTS」**, **「自动滚动/Auto-scroll」**, **「时间戳/Timestamps」**.                                                                                                                                                                                                                                            |
+| Receive area           | Only newlines in the data break lines; a status line at the bottom shows the connection, the current parameters, the send/receive byte counts and the line count.                                                                                                                                                                        |
+| Send area - input      | `Ctrl+Enter` sends, and **「发送/Send」** / **「清除发送/Clear send」** sit on the right.                                                                                                                                                                                                                                                          |
+| Send area - switches   | **Above** the input: **「16进制发送/Hex send」** (accepts `AA 55 01` and `0xAA,0x55`), **「发送新行/Append newline」**, **「定时发送/Timed send」** and its **「周期/Period」** in milliseconds.                                                                                                                                                               |
+| Send area - files      | **「打开文件/Open file」**, **「发送文件/Send file」** and **「停止发送/Stop sending」**, with the transfer progress bar and percentage on the right.                                                                                                                                                                                                      |
+| Help                   | Opens the feature help; close it with 「关闭/Close」.                                                                                                                                                                                                                                                                                        |
+| Language               | The **「语言/Language」** dropdown picks this plugin's Chinese or English interface; with no choice made it follows DeepSeek Harness's own language.                                                                                                                                                                                         |
 
 Colors and fonts come from DeepSeek Harness theme tokens, so the panel follows the host's light and dark themes.
+
+## Reading serial data in a conversation
+
+Debugging no longer means copying the receive area by hand — just ask.
+
+- Type "**read serial port data**" and the agent calls this plugin's read-only tool, pulls what the port received and sent, and analyses the device's replies; phrasings such as "read the latest data", "only what just arrived" or "what baud rate is it" work the same way, and to follow a live stream just let it keep reading from the `next` cursor.
+- It reads the port the panel currently holds: with no port open it reports "not connected" and an empty list, and never invents content.
+
+### What it returns
+
+- Port name, baud rate / data bits / parity / stop bits, whether connected, and the last error.
+- The recent receive (rx) and transmit (tx) entries, each with its byte count and an optional hex view and UTF-8 preview.
+- 40 entries of 96 bytes by default, up to 200 entries / 512 bytes per entry; what exceeds the window is counted in `omitted`, and a truncated entry is flagged `truncated`.
+
+### Limits and switches
+
+- **Read-only**: the tool cannot open, close or write the port; those actions live in the panel.
+- The `serialDebugger` service (`ctx.get('serialDebugger')`) gives other plugins a **read-only facade** — `status()`, `listPorts()`, `tail(options)`. Writes (`open` / `close` / `send` / `clear`) and the untruncated raw snapshot stay inside the plugin, used only by the panel's route, which shares one implementation with the tool.
+- Switch: `config: { agentRead: false }` on the plugin row keeps the tool from registering (on by default); the change applies when the row is reloaded.
+- Trust boundary: any enabled **host plugin** in the same profile can read bounded data through that service, and the tool is registered **globally**, so every agent in this profile (subagents included) can call it — which is why the switch exists. Nothing is reachable across profiles, processes, or machines.
+- Data still lives only in host memory (4000 entries / 8 MB), never on disk; the returned slice enters the session log only when the agent calls the tool explicitly.
 
 ## Installation
 
@@ -82,9 +103,14 @@ After installing, restart DeepSeek Harness or let Hot Module Replacement apply, 
 
 ## Release Notes
 
+### 1.2.0 · 2026-12-11
+
+- Type "**read serial port data**" and the agent pulls the port state and the recent receive/transmit entries (hex view, bounded output, `next` cursor), then works from the debug replies
+- Other plugins get a read-only facade only (`status` / `listPorts` / `tail`); writes and the raw snapshot stay private, and the panel's HTTP route and the tool share one implementation
+- Added the `agentRead` switch (on by default) to turn the agent tool off; writes (open / close / send) stay inside the panel, never with the model
+
 ### 1.1.8 · 2026-12-04
 
-- Removed the unreleased SWD flashing subsystem: the `probe-rs` backend, firmware discovery and chip sniffing, adapter polling, and the band at the bottom of the panel. Nothing probes an external tool on mount or polls a debug adapter every two seconds any more, so the serial path is lighter and steadier
 - Fixed: the four hex-send validation messages stayed Chinese in the English interface; they now follow the 「语言」 switch
 - Fixed: a failed file read showed the key name `readFileFailed` instead of the message
 - Tests: the flashing suite is gone, and the dictionaries are checked for both a missing literal key and an entry nothing reads
@@ -146,7 +172,7 @@ After installing, restart DeepSeek Harness or let Hot Module Replacement apply, 
 
 ### 1.0.0 · 2026-11-10
 
-- First release: port parameters, live receive display, and data sending
+- First release: port parameters, real-time data reception and display, and data transmission
 
 ## License
 
