@@ -105,8 +105,6 @@ After installing, restart DeepSeek Harness or let Hot Module Replacement apply, 
 
 ### 1.2.1 · 2026-12-24
 
-Follow-up fixes on 2026-12-25 retain version 1.2.1 and have not been published.
-
 - Manual, file and timed sends now reserve one task owner synchronously. Stop, clear-send, connection changes and unmount cancel the task. A write already handed to the system may finish, but no further chunks are submitted.
 - Each open connection has an independent identifier. Old panels and queued sends cannot write into a reopened port. Timed tasks also stop when the connection changes between ticks.
 - Clearing reception pauses polling, discards responses requested before the clear, and resumes from the server's clear sequence number.
