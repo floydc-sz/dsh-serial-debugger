@@ -103,6 +103,29 @@ After installing, restart DeepSeek Harness or let Hot Module Replacement apply, 
 
 ## Release Notes
 
+### 1.2.1 · 2026-12-24
+
+Follow-up fixes on 2026-12-25 retain version 1.2.1 and have not been published.
+
+- Manual, file and timed sends now reserve one task owner synchronously. Stop, clear-send, connection changes and unmount cancel the task. A write already handed to the system may finish, but no further chunks are submitted.
+- Each open connection has an independent identifier. Old panels and queued sends cannot write into a reopened port. Timed tasks also stop when the connection changes between ticks.
+- Clearing reception pauses polling, discards responses requested before the clear, and resumes from the server's clear sequence number.
+- Untagged diagnostics do not settle a command. Command timeouts, pipe errors and write callback failures reset the bridge so subsequent operations can restart it.
+- `tools/test-client-async.mjs` executes state updates, effect setup and cleanup, a virtual clock and deferred responses. It covers cancellation, exclusivity, unmount and clear races using simulated hooks, without replacing browser acceptance tests.
+- `tools/test-bridge-recovery.mjs` replaces process creation in a test-only module copy and exercises production timeout and response handling. The existing asynchronous suite continues to cover real child processes and HTTP loopback.
+
+- Fixed: the byte counters counted the base64 padding as data (`AQ==` counted as 3 bytes); they now report the bytes that were really transferred
+- Fixed: receive data could appear twice and be counted twice, because the poll and a request of the reader's own were in flight together; entries are now filtered by sequence number and the cursor only moves forward
+- Fixed: with no port enumerated, typing the first character turned the field into a list, so a port name could not be typed out; the choice now follows whether the system reports any port
+- Fixed: the timed sender did not wait for the previous send, so it interleaved with manual sends and file transfers; it now sends in turn and skips a tick while another sender owns the port
+- Fixed: a manual send and a file transfer could run at the same time and the stop button stopped working; the three senders are now exclusive
+- Fixed: a file transfer kept sending after the panel was closed; closing the panel stops it
+- Fixed: a write that failed was recorded as sent; a transmit enters the log only once the port confirms it
+- Improved: every serial command carries a request id, and only the reply that belongs to it can settle it, so a late reply cannot settle another command
+- Improved: a bridge that dies ends the command in flight at once, and the next operation starts a fresh bridge instead of waiting for a timeout
+- Improved: on Windows, an unplugged device reports the port as closed instead of repeating the error
+- Tests: added asynchronous behaviour tests (a misdirected reply, overlapping writes, a bridge that dies and recovers) and cases for the byte count, the duplicate filter and the port field
+
 ### 1.2.0 · 2026-12-11
 
 - Type "**read serial port data**" and the agent pulls the port state and the recent receive/transmit entries (hex view, bounded output, `next` cursor), then works from the debug replies

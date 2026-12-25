@@ -21,6 +21,9 @@ const SUITES = [
 	{ name: 'host half + HTTP route', file: 'test-host.mjs' },
 	{ name: 'client bundle + render', file: 'test-client.mjs' },
 	{ name: 'full data path (loopback)', file: 'test-loopback.mjs' },
+	{ name: 'asynchronous bridge behaviour', file: 'test-bridge-async.mjs' },
+	{ name: 'bridge recovery and connection isolation', file: 'test-bridge-recovery.mjs' },
+	{ name: 'client async lifecycle and cancellation', file: 'test-client-async.mjs' },
 ]
 
 console.log(`node    : ${process.execPath}`)

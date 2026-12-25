@@ -63,6 +63,25 @@ check('list returns a JSON array of ports', portsEv !== undefined && Array.isArr
 send({ op: 'ping' })
 check('ping -> pong', (await waitFor((e) => e.type === 'pong')) !== undefined)
 
+// The host stamps every command with an id and only accepts the reply that
+// carries it back. The bridge must echo it on the answer and leave it off the
+// events it raises on its own.
+send({ op: 'ping', requestId: 'req-ping-1' })
+const taggedPong = await waitFor((e) => e.type === 'pong' && e.requestId === 'req-ping-1')
+check('a reply carries the request id of its command', taggedPong !== undefined, JSON.stringify(taggedPong))
+
+send({ op: 'list', requestId: 'req-list-1' })
+const taggedPorts = await waitFor((e) => e.type === 'ports' && e.requestId === 'req-list-1')
+check('a port list carries the request id of its command', taggedPorts !== undefined, JSON.stringify(taggedPorts && taggedPorts.ports))
+
+send({ op: 'write', base64: 'AQID', requestId: 'req-write-1' })
+const taggedWriteError = await waitFor((e) => e.type === 'error' && e.requestId === 'req-write-1')
+check('a command error carries the request id of its command', taggedWriteError !== undefined, JSON.stringify(taggedWriteError))
+
+// The ready event belongs to the bridge itself, not to any command.
+const readyEvent = events.find((e) => e.type === 'ready')
+check('the ready event carries no request id', readyEvent !== undefined && readyEvent.requestId === undefined, JSON.stringify(readyEvent && readyEvent.requestId))
+
 send({ op: 'write', base64: 'AQID' })
 const writeErr = await waitFor((e) => e.type === 'error' && e.op === 'write')
 check('write while closed reports error', writeErr !== undefined, writeErr && writeErr.message)

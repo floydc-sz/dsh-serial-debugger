@@ -32,6 +32,20 @@ function emitData(base64) {
 	emit({ type: 'data', base64, at: Date.now() })
 }
 
+/** The request id of a command, when it carries one. */
+function requestIdOf(command) {
+	return command !== null && typeof command === 'object' &&
+		typeof command.requestId === 'string' && command.requestId !== ''
+		? command.requestId
+		: undefined
+}
+
+/** Attach the request id to an event, when there is one. */
+function withId(payload, requestId) {
+	if (typeof requestId === 'string') payload.requestId = requestId
+	return payload
+}
+
 function handle(line) {
 	let command
 	try {
@@ -40,16 +54,17 @@ function handle(line) {
 		emit({ type: 'error', op: 'parse', message: 'invalid JSON' })
 		return true
 	}
+	const requestId = requestIdOf(command)
 	switch (String(command.op)) {
 		case 'list':
-			emit({ type: 'ports', ports: PORTS })
+			emit(withId({ type: 'ports', ports: PORTS }, requestId))
 			return true
 		case 'ping':
-			emit({ type: 'pong' })
+			emit(withId({ type: 'pong' }, requestId))
 			return true
 		case 'open': {
 			open = true
-			emit({
+			emit(withId({
 				type: 'opened',
 				port: String(command.port),
 				baudRate: Number(command.baudRate),
@@ -57,7 +72,7 @@ function handle(line) {
 				parity: String(command.parity),
 				stopBits: String(command.stopBits),
 				handshake: String(command.handshake),
-			})
+			}, requestId))
 			// Greet the newly opened port with the fixed banner, in two events to
 			// mimic chunked arrival.
 			for (const payload of BANNER) emitData(payload)
@@ -65,23 +80,23 @@ function handle(line) {
 		}
 		case 'write': {
 			if (!open) {
-				emit({ type: 'error', op: 'write', message: 'the port is not open' })
+				emit(withId({ type: 'error', op: 'write', message: 'the port is not open' }, requestId))
 				return true
 			}
 			const bytes = Buffer.from(String(command.base64), 'base64')
-			emit({ type: 'written', count: bytes.length })
+			emit(withId({ type: 'written', count: bytes.length }, requestId))
 			// Loopback device: what was written comes straight back as RX.
 			emitData(String(command.base64))
 			return true
 		}
 		case 'close':
 			open = false
-			emit({ type: 'closed' })
+			emit(withId({ type: 'closed' }, requestId))
 			return true
 		case 'shutdown':
 			return false
 		default:
-			emit({ type: 'error', op: String(command.op), message: 'unknown op' })
+			emit(withId({ type: 'error', op: String(command.op), message: 'unknown op' }, requestId))
 			return true
 	}
 }

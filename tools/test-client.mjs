@@ -575,6 +575,54 @@ const lit = exports_.SerialDebuggerIcon({ size: 16, active: true })
 check('glyph reflects the selected state', idle.props.strokeWidth !== lit.props.strokeWidth, `${idle.props.strokeWidth} vs ${lit.props.strokeWidth}`)
 check('glyph defaults to a usable size', exports_.SerialDebuggerIcon({}).props.width === 16 && exports_.SerialDebuggerIcon(undefined).props.width === 16)
 
+// ── byte counting ──────────────────────────────────────────────────────────
+// Three base64 characters hold two bytes, so the length alone over-counts by
+// the padding. The panel reports the traffic it received, and a counter that
+// is off by a third is a counter nobody can trust.
+const bytesOf = exports_.bytesOfLine
+check('one padded byte counts as one byte', bytesOf({ b64: 'AQ==' }) === 1, String(bytesOf({ b64: 'AQ==' })))
+check('two padded bytes count as two bytes', bytesOf({ b64: 'AQI=' }) === 2, String(bytesOf({ b64: 'AQI=' })))
+check('three whole bytes count as three bytes', bytesOf({ b64: 'AQID' }) === 3, String(bytesOf({ b64: 'AQID' })))
+check('the count the host states wins over the length', bytesOf({ b64: 'AQ==', bytes: 1 }) === 1, String(bytesOf({ b64: 'AQ==', bytes: 1 })))
+check('an entry without bytes counts as none', bytesOf({ kind: 'sys', text: 'note' }) === 0, String(bytesOf({ kind: 'sys', text: 'note' })))
+
+const countBytes = exports_.countBytes
+const counted = countBytes([
+	{ kind: 'rx', b64: 'AQ==' },
+	{ kind: 'tx', b64: 'AQI=' },
+	{ kind: 'rx', b64: 'AQID' },
+], { rx: 10, tx: 20 })
+check('the counters add the exact bytes of each direction', counted.rx === 14 && counted.tx === 22, JSON.stringify(counted))
+
+// ── incremental reading ────────────────────────────────────────────────────
+// Two requests can be in flight at once and both may carry the same entries.
+// The sequence number says which ones are new; without it they would appear
+// twice and be counted twice.
+const freshLines = exports_.freshLines
+const highestSeq = exports_.highestSeq
+const frame = [
+	{ kind: 'rx', b64: 'AQ==', seq: 1 },
+	{ kind: 'rx', b64: 'AQI=', seq: 2 },
+]
+check('a first frame is all new', freshLines(frame, -1).length === 2, String(freshLines(frame, -1).length))
+check('a repeated frame adds nothing', freshLines(frame, 2).length === 0, String(freshLines(frame, 2).length))
+check('only the entries beyond the cursor are new', freshLines(frame, 1).length === 1, String(freshLines(frame, 1).length))
+check('the highest sequence number is carried forward', highestSeq(frame, 0) === 2, String(highestSeq(frame, 0)))
+check('the highest sequence number never goes backwards', highestSeq(frame, 9) === 9, String(highestSeq(frame, 9)))
+check('a frame without lines is empty', freshLines(undefined, 0).length === 0)
+
+// ── the port field ─────────────────────────────────────────────────────────
+// The field turns into a list when the system reports ports. A name that was
+// typed in is not a port the system knows, so the field must stay a field and
+// the name can be typed out in full.
+const usesManualPort = exports_.usesManualPort
+const knownPorts = [{ name: 'COM3' }, { name: 'COM4' }]
+check('a system without ports is entered by hand', usesManualPort([], '') === true)
+check('a known port is picked from the list', usesManualPort(knownPorts, 'COM3') === false)
+check('an unknown port is entered by hand', usesManualPort(knownPorts, 'COM9') === true)
+check('the first keystroke does not turn the field into a list', usesManualPort([], 'C') === true)
+check('a partially typed name stays a field', usesManualPort(knownPorts, 'C') === true)
+
 const failed = results.filter((r) => !r.ok)
 console.log(`\n${results.length - failed.length}/${results.length} checks passed`)
 process.exit(failed.length === 0 ? 0 : 1)

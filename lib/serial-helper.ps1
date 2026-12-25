@@ -19,9 +19,17 @@ $stdout.AutoFlush = $true
 
 $script:serial = $null
 
+# The id of the command being handled, echoed back on the reply that answers
+# it. It is cleared as soon as the command is done, so the events the bridge
+# raises on its own — incoming data, a device disconnect — never carry it.
+$script:requestId = $null
+
 function Write-Event {
     param([hashtable]$Payload)
     try {
+        if ($script:requestId -is [string] -and $Payload.ContainsKey('type')) {
+            $Payload['requestId'] = $script:requestId
+        }
         $stdout.WriteLine((ConvertTo-Json -InputObject $Payload -Compress -Depth 8))
     } catch {
         # Never let a reporting failure take the bridge down.
@@ -58,7 +66,11 @@ function ConvertTo-JsonArrayOf {
 
 function Write-PortsEvent {
     param([string]$Type)
-    Write-RawEvent ('{"type":"' + $Type + '","ports":' + (ConvertTo-JsonArrayOf -Items (Get-AvailablePorts)) + '}')
+    $id = ''
+    if ($script:requestId -is [string]) {
+        $id = ',"requestId":' + (ConvertTo-Json -InputObject $script:requestId -Compress)
+    }
+    Write-RawEvent ('{"type":"' + $Type + '"' + $id + ',"ports":' + (ConvertTo-JsonArrayOf -Items (Get-AvailablePorts)) + '}')
 }
 
 # Friendly device names keyed by port, from the PnP device tree. `GetPortNames()`
@@ -212,14 +224,26 @@ function Invoke-BridgeCommand {
         return $true
     }
 
-    switch ([string]$command.op) {
-        'open'     { Open-SerialPort -Command $command }
-        'write'    { Write-SerialBytes -Command $command }
-        'close'    { Close-SerialPort; Write-Event @{ type = 'closed' } }
-        'list'     { Write-PortsEvent -Type 'ports' }
-        'ping'     { Write-Event @{ type = 'pong' } }
-        'shutdown' { return $false }
-        default    { Write-BridgeError -Op ([string]$command.op) -Message "unknown op: $($command.op)" }
+    # The reply that answers this command carries its id; the id is dropped
+    # again before the loop can emit anything on its own.
+    if ($command.PSObject.Properties.Name -contains 'requestId' -and $command.requestId -is [string]) {
+        $script:requestId = $command.requestId
+    } else {
+        $script:requestId = $null
+    }
+
+    try {
+        switch ([string]$command.op) {
+            'open'     { Open-SerialPort -Command $command }
+            'write'    { Write-SerialBytes -Command $command }
+            'close'    { Close-SerialPort; Write-Event @{ type = 'closed' } }
+            'list'     { Write-PortsEvent -Type 'ports' }
+            'ping'     { Write-Event @{ type = 'pong' } }
+            'shutdown' { return $false }
+            default    { Write-BridgeError -Op ([string]$command.op) -Message "unknown op: $($command.op)" }
+        }
+    } finally {
+        $script:requestId = $null
     }
     return $true
 }
@@ -256,17 +280,34 @@ while ($running) {
             }
         }
 
-        if ($null -ne $script:serial -and $script:serial.IsOpen) {
-            $available = $script:serial.BytesToRead
-            if ($available -gt 0) {
-                $chunk = New-Object byte[] $available
-                $read = $script:serial.Read($chunk, 0, $available)
-                if ($read -gt 0) {
-                    Write-Event @{
-                        type   = 'data'
-                        base64 = [Convert]::ToBase64String($chunk, 0, $read)
-                        at     = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+        if ($null -ne $script:serial) {
+            try {
+                if ($script:serial.IsOpen) {
+                    $available = $script:serial.BytesToRead
+                    if ($available -gt 0) {
+                        $chunk = New-Object byte[] $available
+                        $read = $script:serial.Read($chunk, 0, $available)
+                        if ($read -gt 0) {
+                            Write-Event @{
+                                type   = 'data'
+                                base64 = [Convert]::ToBase64String($chunk, 0, $read)
+                                at     = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                            }
+                        }
                     }
+                } else {
+                    Close-SerialPort
+                    Write-Event @{ type = 'closed' }
+                }
+            } catch {
+                # A read timeout is not a disconnect; anything else means the
+                # device went away. The host must hear about it rather than
+                # wait for an answer that will never come.
+                $cause = $_.Exception
+                while ($null -ne $cause.InnerException) { $cause = $cause.InnerException }
+                if ($cause -isnot [System.TimeoutException]) {
+                    Close-SerialPort
+                    Write-Event @{ type = 'closed' }
                 }
             }
         }

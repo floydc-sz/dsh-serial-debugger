@@ -3,6 +3,7 @@
 // without serial hardware. Exercises only this package's own code; the OS-level
 // System.IO.Ports read is covered by lib/serial-helper.ps1's own protocol test.
 import http from 'node:http'
+import { listenForTest } from './test-http-server.mjs'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -27,7 +28,7 @@ const server = http.createServer((req, res) => {
 	if (!route) { res.writeHead(404); res.end(); return }
 	Promise.resolve(route.handler(req, res)).catch(() => { res.writeHead(500); res.end() })
 })
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+await listenForTest(server)
 const base = `http://127.0.0.1:${server.address().port}/dsh-serial-debugger`
 
 const results = []
