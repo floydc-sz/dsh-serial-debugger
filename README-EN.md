@@ -2,7 +2,7 @@
 
 [中文](README.md) ｜ **English**
 
-[![npm version](https://img.shields.io/npm/v/dsh-serial-debugger.svg)](https://www.npmjs.com/package/dsh-serial-debugger) [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![DSH](https://img.shields.io/badge/DSH-0.2.0--rc.1+-blue.svg)
+[![npm version](https://img.shields.io/npm/v/dsh-serial-debugger.svg?style=flat)](https://www.npmjs.com/package/dsh-serial-debugger) [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![DSH](https://img.shields.io/badge/DSH-0.2.0--rc.1+-blue.svg)
 
 A serial-port debugger plugin for DeepSeek Harness. It supports **port parameter setup**, **real-time data reception and display**, **data transmission**, and **the agent reading and analysing what the serial port sends back**; the panel lives in the right sidebar, and the interface is available in Chinese and English.
 

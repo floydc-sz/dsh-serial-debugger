@@ -2,7 +2,7 @@
 
 **中文** ｜ [English](README-EN.md)
 
-[![npm 版本](https://img.shields.io/npm/v/dsh-serial-debugger.svg)](https://www.npmjs.com/package/dsh-serial-debugger) [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![DSH](https://img.shields.io/badge/DSH-0.2.0--rc.1+-blue.svg)
+[![npm 版本](https://img.shields.io/npm/v/dsh-serial-debugger.svg?style=flat)](https://www.npmjs.com/package/dsh-serial-debugger) [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![DSH](https://img.shields.io/badge/DSH-0.2.0--rc.1+-blue.svg)
 
 DeepSeek Harness 串口调试插件：支持**串口参数设置**、**数据实时接收与显示**、**数据发送**、**Agent 对串口回传数据的读取与分析**等功能；插件面板位于右侧边栏，界面支持中英文。
 
