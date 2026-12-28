@@ -14,6 +14,8 @@ function check(name, fn) { fn(); checks++; console.log('PASS  ' + name) }
 function mount(route = () => frame()) {
   let definition, page, cursor = 0, scheduled = false, dead = false, tree, time = 0, serial = 0, afterUnmount = 0
   const hooks = [], states = [], timers = new Map(), calls = []
+  const listeners = new Map()
+  const document = { visibilityState: 'visible', addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: (name, fn) => { if (listeners.get(name) === fn) listeners.delete(name) } }
   const equal = (a, b) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]))
   const enqueue = () => { if (!scheduled && !dead) { scheduled = true; queueMicrotask(() => { scheduled = false; if (!dead) render() }) } }
   const React = {
@@ -34,6 +36,7 @@ function mount(route = () => frame()) {
   }
   const context = vm.createContext({
     window: { __ModuleLoader__: { load: d => { definition = d } } },
+    document,
     TextEncoder, TextDecoder, Uint8Array, Date, AbortController, atob, btoa,
     setTimeout(fn, ms) { const id = ++serial; timers.set(id, { due: time + ms, fn }); return id },
     clearTimeout: id => timers.delete(id),
@@ -52,6 +55,8 @@ function mount(route = () => frame()) {
   return {
     calls, states, flush,
     get afterUnmount() { return afterUnmount },
+    setHidden(value) { document.visibilityState = value ? 'hidden' : 'visible'; listeners.get('visibilitychange')?.() },
+    get pendingTimers() { return [...timers.values()].map(t => t.due - time) },
     async advance(ms) {
       const end = time + ms
       await flush()
@@ -140,7 +145,7 @@ for (const action of ['stop', 'unmount', 'clear', 'disconnect']) {
   old.resolve(frame(10, [{ kind: 'rx', seq: 10, b64: 'AQ==', at: 1 }]))
   await h.flush(); await h.advance(500)
   check('polling pauses while clear is outstanding', () => assert.equal(polls, 1))
-  clear.resolve({ ok: true, streamId: 'stream-A', next: 10 }); await task; await h.advance(150)
+  clear.resolve({ ok: true, streamId: 'stream-A', next: 10 }); await task; await h.advance(1500)
   check('late pre-clear data never reappears and post-clear data arrives', () => assert.equal(Array.from(h.states[2].value, x => x.seq).join(','), '11'))
   check('counts contain post-clear bytes only', () => assert.equal(h.states[14].value.rx, 1))
   await h.advance(500)
@@ -154,14 +159,15 @@ for (const action of ['stop', 'unmount', 'clear', 'disconnect']) {
   old.resolve(frame(19, [{ kind: 'rx', seq: 19, b64: 'AQ==', at: 1 }]))
   await h.flush()
   check('pre-clear response arriving after clear acknowledgement is ignored', () => assert.equal(h.states[2].value.length, 0))
-  await h.advance(250)
+  // The port is closed in this case, so the panel polls at the 2s idle interval.
+  await h.advance(2500)
   check('the next request starts at the server clear watermark', () => assert(h.calls.some(c => c.url.endsWith('since=20'))))
   h.unmount()
 }
 {
   let polls = 0
   const h = mount(() => ++polls === 1 ? frame(90) : frame(2, [{ kind: 'rx', seq: 2, b64: 'AQ==', at: 1 }], { streamId: 'stream-B' }))
-  await h.flush(); await h.advance(500)
+  await h.flush(); await h.advance(1500)
   check('new host stream resets the old cursor and fetches the new tail', () => assert(h.calls.slice(1).some(c => c.url.endsWith('since=-1'))))
   h.unmount()
 }
@@ -188,6 +194,39 @@ for (const action of ['refresh', 'close']) {
   await h.advance(1200)
   check('port replacement between timed ticks disables the old task', () => assert.equal(h.states[9].value, false))
   check('no timed payload crosses into a replacement connection', () => assert.equal(writes(h).length, 0))
+  h.unmount()
+}
+// ── polling: activity-driven delay and page visibility ─────────────────────
+const delayOf = definition => definition
+{
+  const h = mount(() => frame(0, [], { status: { ...connected, connected: false } }))
+  await h.flush()
+  check('a closed port is polled at the idle 2s interval', () => assert(h.pendingTimers.includes(2000)))
+  const before = h.calls.length
+  h.setHidden(true)
+  await h.advance(8000)
+  check('a hidden page issues no further polls', () => assert.equal(h.calls.length, before))
+  check('hiding cancels the pending timer', () => assert.equal(h.pendingTimers.length, 0))
+  h.setHidden(false)
+  await h.flush()
+  check('becoming visible polls immediately to catch up', () => assert.equal(h.calls.length, before + 1))
+  h.unmount()
+}
+{
+  let poll = 0
+  const h = mount(() => ++poll <= 3
+    ? frame(10, [{ kind: 'rx', seq: 10, b64: 'AQ==', at: 1 }])
+    : frame(10, []))
+  await h.flush()
+  check('fresh data keeps the fast 250ms interval', () => assert(h.pendingTimers.includes(250)))
+  await h.advance(250)
+  check('a quiet connected port backs off to 500ms', () => assert(h.pendingTimers.includes(500)))
+  await h.advance(500)
+  check('continued quiet backs off to 750ms', () => assert(h.pendingTimers.includes(750)))
+  await h.advance(750)
+  check('the quiet interval is capped at 1s', () => assert(h.pendingTimers.includes(1000)))
+  await h.advance(1000)
+  check('the 1s quiet cap is stable', () => assert(h.pendingTimers.includes(1000)))
   h.unmount()
 }
 console.log(`\n${checks}/${checks} checks passed`)

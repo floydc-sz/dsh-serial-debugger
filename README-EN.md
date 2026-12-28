@@ -103,6 +103,12 @@ After installing, restart DeepSeek Harness or let Hot Module Replacement apply, 
 
 ## Release Notes
 
+### 1.2.2 · 2026-12-28
+
+- The panel now polls by activity: 250 ms while the port carries data, backing off to 1 s when it is open but quiet, and 2 s when no port is open.
+- Polling stops while the page is hidden (another tab, or the window minimised) and resumes with an immediate read, so the panel does not spin in the background.
+- Fixed: when the host rebuilds its log, the old response's sequence number overwrote the reset cursor, so the next request still asked for the old position.
+
 ### 1.2.1 · 2026-12-24
 
 - Manual, file and timed sends now reserve one task owner synchronously. Stop, clear-send, connection changes and unmount cancel the task. A write already handed to the system may finish, but no further chunks are submitted.
